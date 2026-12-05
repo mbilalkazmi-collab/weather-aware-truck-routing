@@ -1,0 +1,14 @@
+docs/private/
+.env
+.env.*
+!.env.example
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+dist/
+build/
+staticfiles/
+.DS_Store
+test-results/
+playwright-report/
