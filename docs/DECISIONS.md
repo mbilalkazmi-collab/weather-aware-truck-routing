@@ -1,0 +1,43 @@
+# Decisions & assumptions
+
+Each entry: the choice, then a one-line reason. The applicant was unavailable during the build, so ambiguous points were decided here instead of asked.
+
+## Risk rules
+- **Touching band edges go to the higher band** (rain 0.25 in/hr = High, wind 35 mph = High). Reason: the table lists each lower edge as the start of its band; erring high is the safe choice.
+- **Severe's top edge is inclusive for rain and snow** (rain 1.00 = Severe, snow 3.0 = Severe; No Travel is strictly > 1.00 / > 3.0). Reason: the table writes No Travel as ">1.00" / ">3.0" but as "≥55" for wind, so the wording differs on purpose.
+- **Wind uses the sustained 10 m wind speed**, not gusts; gusts are shown in the UI. Reason: the thresholds (25/35/45/55 mph) match sustained-wind advisory levels; gust thresholds would be higher.
+- **Rain = Open-Meteo `rain` + `showers`** (inches in the preceding hour). Reason: `rain` alone excludes convective showers; `precipitation` would double-count snow.
+- **Snow = Open-Meteo `snowfall` with `precipitation_unit=inch`** (API converts cm → in). Reason: avoids a hand-rolled conversion; verified via `hourly_units` in the response.
+- **Load weights are compared strictly** (> 30,000 lb, > 40,000 lb), so exactly 30,000 / 40,000 lb do not trigger. Reason: the brief writes ">".
+- **Load rules only escalate** — the final level is max(weather level, load level). Reason: a load rule must never make a stormy checkpoint look safer.
+
+## Recommendation
+- **Sort key: (No Travel miles, Severe miles, High miles, average risk, travel time)**, lexicographic, lower is better. Reason: brief's order, with No Travel prepended so any No Travel mile ranks worse than any number of Severe miles (brief requires No Travel to rank worse than Severe).
+- **Average risk is distance-weighted** over the 0–4 scores (Low=0 … No Travel=4). Reason: checkpoint counts differ by route length; miles are the unit of the other criteria.
+- **Miles are rounded to 0.1 mi and average risk to 0.01 before comparing.** Reason: float noise must not override the next criterion (e.g. 0.0001 High-mile difference vs a 2 h faster route).
+- **A route with No Travel miles can still be "recommended" if every route has them**; the UI then shows a "do not travel" warning. Reason: the user still needs to see the least-bad option.
+
+## Checkpoints & ETAs
+- **Checkpoints at mile 0, interval, 2×interval, … plus the destination.** Reason: covers both trip ends; the brief's "every N miles".
+- **Each checkpoint represents the half-way stretch on each side** (first and last get half segments). Reason: miles per risk level then sum exactly to route length.
+- **ETA = departure + cumulative OSRM segment durations**, linear inside a segment, with each segment's speed **capped at 65 mph** for a truck. Reason: OSRM's public server only has a car profile; 65 mph is a common truck speed limit. No HOS breaks are modelled (limitation).
+- **Forecast hour = nearest hour to the ETA.** Reason: Open-Meteo is hourly; nearest is unbiased.
+- **Checkpoints share forecasts per 0.1° (~11 km) cell.** Reason: Open-Meteo's US models are ~3 km–13 km; snapping cuts API calls several-fold within the free quota.
+
+## Routes
+- **Public OSRM demo server with `alternatives=3`; if it returns fewer than 3, detours via points perpendicular to the origin–destination midline (±20 %, ±35 % of straight distance).** Candidates longer than 1.6× the fastest route or overlapping an existing route by ≥ 85 % are rejected. Reason: OSRM usually returns only 1–2 alternatives on long trips.
+- **US-only geocoding (Nominatim `countrycodes=us`).** Reason: US trucking context (mph, lb).
+- **OSRM and Nominatim calls throttled to 1 req/s per process and cached.** Reason: their usage policies.
+
+## Heatmap
+- **Weather is fetched once for a corridor grid** (points within ~2 cells of any route, ≤ 350 points, adaptive spacing) for departure → +48 h; the slider only changes a MapLibre paint property. Reason: no refetch per tick, smooth slider.
+- **Heatmap shows a continuous 0–4 risk index** (piecewise-linear between the table's band edges, worst of wind/rain/snow, load rules excluded). Reason: discrete levels would show nothing in calm weather; the floor of the index equals the checkpoint level, so colours line up.
+- **Slider hour 0 = departure hour.** Reason: the heatmap supports the trip decision, so it is anchored to the trip.
+
+## Validation
+- **Departure must be within [now − 1 h, now + 7 days].** Reason: Open-Meteo's forecast must cover the trip plus 48 h.
+- **Load 0–200,000 lb; interval ∈ {10, 25, 50}.**
+
+## Stack
+- **Stateless backend (no database), Django LocMem cache.** Reason: nothing to persist; one fewer service to host.
+- **Single deploy unit: Django + WhiteNoise serve the built React app.** Reason: one free-tier service, same origin (no CORS).

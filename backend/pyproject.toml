@@ -1,0 +1,15 @@
+[project]
+name = "truckroute"
+version = "0.1.0"
+description = "Weather-aware truck routing API (Django + DRF)"
+requires-python = ">=3.12"
+dependencies = [
+    "django>=6.1.4",
+    "djangorestframework>=3.18.3",
+    "gunicorn>=27.0.1",
+    "requests>=2.34.2",
+    "whitenoise>=6.12.0",
+]
+
+[tool.uv]
+package = false
