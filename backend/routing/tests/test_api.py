@@ -9,6 +9,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from routing import clients, geo
+from routing.clients import forecast as real_forecast
 
 ORIGIN = clients.Place("Origin, US", 40.0, -100.0)
 DEST = clients.Place("Dest, US", 40.0, -98.0)
@@ -116,6 +117,63 @@ class PlanEndpointTest(PlanApiBase):
         self.assertEqual(heat["hours"], 49)
         self.assertTrue(heat["points"])
         self.assertTrue(all(len(p["index"]) == 49 for p in heat["points"]))
+
+    def test_checkpoints_and_heatmap_share_unique_lattice_locations(self):
+        with mock.patch.object(clients, "forecast", side_effect=calm_forecast) as forecast:
+            response = self.client.post("/api/plan/", self.body, format="json")
+        self.assertEqual(response.status_code, 200, response.content)
+        data = response.json()
+        forecast.assert_called_once()
+        locations, _, _ = forecast.call_args.args
+        self.assertEqual(len(locations), len(set(locations)))
+
+        grid = {(point["lon"], point["lat"]) for point in data["heatmap"]["points"]}
+        checkpoint_cells = {
+            (round(cp["lon"] * 4) / 4, round(cp["lat"] * 4) / 4)
+            for route in data["routes"]
+            for cp in route["checkpoints"]
+        }
+        self.assertLessEqual(len(grid), 200)
+        self.assertEqual(set(locations), grid | checkpoint_cells)
+
+    def test_inch_rain_and_showers_determine_risk_with_high_gusts(self):
+        def meteo_response(url, *, params, **kwargs):
+            locations = len(params["latitude"].split(","))
+            hourly = {
+                "wind_speed_10m": [24] * 50,
+                "wind_gusts_10m": [60] * 50,
+                "rain": [0.125] * 50,
+                "showers": [0.125] * 50,
+                "snowfall": [0] * 50,
+            }
+            return mock.Mock(status_code=200, ok=True, json=lambda: [{"hourly": hourly}] * locations)
+
+        with (
+            mock.patch.object(clients, "forecast", new=real_forecast),
+            mock.patch.object(clients.requests, "get", side_effect=meteo_response),
+        ):
+            response = self.client.post("/api/plan/", self.body, format="json")
+        self.assertEqual(response.status_code, 200, response.content)
+        checkpoint = response.json()["routes"][0]["checkpoints"][0]
+        self.assertEqual(checkpoint["rain_in_hr"], 0.25)
+        self.assertEqual(checkpoint["gust_mph"], 60)
+        self.assertEqual(checkpoint["risk"], "HIGH")
+        self.assertEqual(checkpoint["reasons"], ["Rain 0.25 in/hr"])
+
+    def test_every_route_blocked_still_recommends_and_warns(self):
+        def windy_forecast(points, start, hours):
+            return calm_forecast(points, start, hours, windy_lat_above=-90)
+
+        with mock.patch.object(clients, "forecast", side_effect=windy_forecast):
+            response = self.client.post("/api/plan/", self.body, format="json")
+        self.assertEqual(response.status_code, 200, response.content)
+        data = response.json()
+        routes = data["routes"]
+        self.assertTrue(all(route["miles_by_risk"]["NO_TRAVEL"] > 0 for route in routes))
+        best = min(routes, key=lambda route: route["miles_by_risk"]["NO_TRAVEL"])
+        self.assertTrue(data["has_no_travel"])
+        self.assertEqual(data["recommended_route_id"], best["id"])
+        self.assertEqual(best["rank"], 1)
 
     def test_validation_errors(self):
         for field, value in [("interval_mi", 15), ("load_lb", -1), ("departure", "2001-01-01T00:00:00Z")]:

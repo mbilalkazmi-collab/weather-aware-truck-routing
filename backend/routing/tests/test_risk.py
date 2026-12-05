@@ -6,9 +6,12 @@ from routing.risk import Risk, apply_load_rules, assess, classify_rain, classify
 class WindBandsTest(SimpleTestCase):
     def test_boundaries(self):
         cases = [
-            (0, Risk.LOW), (24.9, Risk.LOW), (25, Risk.MODERATE), (34.9, Risk.MODERATE),
-            (35, Risk.HIGH), (44.9, Risk.HIGH), (45, Risk.SEVERE), (54.9, Risk.SEVERE),
-            (55, Risk.NO_TRAVEL), (80, Risk.NO_TRAVEL),
+            (0, Risk.LOW),
+            (24.9, Risk.LOW), (25, Risk.MODERATE), (25.1, Risk.MODERATE),
+            (34.9, Risk.MODERATE), (35, Risk.HIGH), (35.1, Risk.HIGH),
+            (44.9, Risk.HIGH), (45, Risk.SEVERE), (45.1, Risk.SEVERE),
+            (54.9, Risk.SEVERE), (55, Risk.NO_TRAVEL), (55.1, Risk.NO_TRAVEL),
+            (80, Risk.NO_TRAVEL),
         ]
         for mph, expected in cases:
             with self.subTest(mph=mph):
@@ -18,9 +21,11 @@ class WindBandsTest(SimpleTestCase):
 class RainBandsTest(SimpleTestCase):
     def test_boundaries(self):
         cases = [
-            (0, Risk.LOW), (0.099, Risk.LOW), (0.10, Risk.MODERATE), (0.249, Risk.MODERATE),
-            (0.25, Risk.HIGH), (0.499, Risk.HIGH), (0.50, Risk.SEVERE), (1.00, Risk.SEVERE),
-            (1.001, Risk.NO_TRAVEL),
+            (0, Risk.LOW),
+            (0.099, Risk.LOW), (0.10, Risk.MODERATE), (0.101, Risk.MODERATE),
+            (0.249, Risk.MODERATE), (0.25, Risk.HIGH), (0.251, Risk.HIGH),
+            (0.499, Risk.HIGH), (0.50, Risk.SEVERE), (0.501, Risk.SEVERE),
+            (0.999, Risk.SEVERE), (1.00, Risk.SEVERE), (1.001, Risk.NO_TRAVEL),
         ]
         for inches, expected in cases:
             with self.subTest(inches=inches):
@@ -30,9 +35,11 @@ class RainBandsTest(SimpleTestCase):
 class SnowBandsTest(SimpleTestCase):
     def test_boundaries(self):
         cases = [
-            (0, Risk.LOW), (0.49, Risk.LOW), (0.5, Risk.MODERATE), (0.99, Risk.MODERATE),
-            (1.0, Risk.HIGH), (1.99, Risk.HIGH), (2.0, Risk.SEVERE), (3.0, Risk.SEVERE),
-            (3.01, Risk.NO_TRAVEL),
+            (0, Risk.LOW),
+            (0.49, Risk.LOW), (0.5, Risk.MODERATE), (0.51, Risk.MODERATE),
+            (0.99, Risk.MODERATE), (1.0, Risk.HIGH), (1.01, Risk.HIGH),
+            (1.99, Risk.HIGH), (2.0, Risk.SEVERE), (2.01, Risk.SEVERE),
+            (2.99, Risk.SEVERE), (3.0, Risk.SEVERE), (3.01, Risk.NO_TRAVEL),
         ]
         for inches, expected in cases:
             with self.subTest(inches=inches):
@@ -44,10 +51,13 @@ class LoadRulesTest(SimpleTestCase):
         cases = [
             # (wind, load, expected)
             (55, 0, Risk.NO_TRAVEL),             # >= 55 mph: No Travel for any load
+            (45, 29_999, None),
+            (45, 30_000, None),
             (54.9, 30_000, None),                # 30,000 is not > 30,000
             (45, 30_001, Risk.NO_TRAVEL),
             (54.9, 30_001, Risk.NO_TRAVEL),
             (44.9, 30_001, None),                # below 45, and not > 40,000
+            (35, 39_999, None),
             (35, 40_000, None),                  # 40,000 is not > 40,000
             (35, 40_001, Risk.SEVERE),
             (44.9, 40_001, Risk.SEVERE),

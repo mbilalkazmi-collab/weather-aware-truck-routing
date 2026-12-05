@@ -61,6 +61,16 @@ class RankTest(SimpleTestCase):
         b = summarize(1, [(N, 5), (S, 2), (L, 93)], 7200)
         self.assertEqual(order(a, b), [1, 0])
 
+    def test_fewer_no_travel_miles_wins_when_both_routes_are_blocked(self):
+        a = summarize(0, [(N, 2), (L, 98)], 3600)
+        b = summarize(1, [(N, 1), (S, 99)], 7200)
+        self.assertEqual(order(a, b), [1, 0])
+
+    def test_average_rounded_to_hundredth_before_time_tiebreak(self):
+        faster = summarize(0, [(M, 10.4), (L, 89.6)], 3600)
+        slower = summarize(1, [(M, 10.1), (L, 89.9)], 7200)
+        self.assertEqual(order(slower, faster), [0, 1])
+
     def test_stable_for_identical_routes(self):
         a = summarize(0, [(L, 100)], 3600)
         b = summarize(1, [(L, 100)], 3600)

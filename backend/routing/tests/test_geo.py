@@ -50,8 +50,15 @@ class SamplingTest(SimpleTestCase):
                 self.assertEqual([round(s.distance_m / MI, 3) for s in samples], expected_miles)
 
     def test_destination_added_when_not_on_interval(self):
-        samples = geo.sample_checkpoints(straight_path(60), 25)
-        self.assertEqual([round(s.distance_m / MI) for s in samples], [0, 25, 50, 60])
+        path = straight_path(57)
+        for interval, expected in [
+            (10, [0, 10, 20, 30, 40, 50, 57]),
+            (25, [0, 25, 50, 57]),
+            (50, [0, 50, 57]),
+        ]:
+            with self.subTest(interval=interval):
+                samples = geo.sample_checkpoints(path, interval)
+                self.assertEqual([round(s.distance_m / MI, 3) for s in samples], expected)
 
     def test_segments_sum_to_route_length(self):
         path = straight_path(60)
@@ -76,6 +83,17 @@ class SamplingTest(SimpleTestCase):
         point, elapsed = path.at_distance(path.length_m / 4)
         self.assertAlmostEqual(elapsed, 250)
         self.assertAlmostEqual(point[1], 0.25)
+
+    def test_eta_across_segments_with_different_speeds(self):
+        # The first 17 miles take 30 minutes, and the next 40 take 80 minutes.
+        deg_per_mile = MI / geo.haversine_m((0, 0), (0, 1))
+        path = geo.build_path(
+            [(0, 0), (0, 17 * deg_per_mile), (0, 57 * deg_per_mile)],
+            [1800, 4800],
+            max_speed_mph=65,
+        )
+        samples = geo.sample_checkpoints(path, 25)
+        self.assertEqual([round(s.elapsed_s) for s in samples], [0, 2760, 5760, 6600])
 
 
 class RemoveLoopsTest(SimpleTestCase):

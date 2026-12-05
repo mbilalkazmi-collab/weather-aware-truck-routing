@@ -109,7 +109,7 @@ Environment variables (all optional): `DJANGO_SECRET_KEY`, `DJANGO_DEBUG` (defau
 
 ```bash
 cd backend && uv run python manage.py test           # unit + API tests (external APIs mocked)
-cd backend && LIVE_SMOKE=1 uv run python manage.py test routing.tests.test_live  # one live call
+cd backend && LIVE_SMOKE=1 uv run python manage.py test routing.tests.test_live_smoke  # one live call
 cd frontend && npm test                               # Vitest
 cd frontend && npx playwright install chromium && npm run e2e   # Playwright end-to-end
 ```
