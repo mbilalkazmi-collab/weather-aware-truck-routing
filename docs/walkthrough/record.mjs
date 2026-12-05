@@ -2,9 +2,12 @@
 // Usage (from frontend/, which has @playwright/test installed):
 //   node ../docs/walkthrough/record.mjs <app-url> <audio-dir-with-durations.json> <out-dir>
 // Then docs/walkthrough/build.sh merges the narration onto the video.
-import { chromium } from '@playwright/test'
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
+
+// Resolve Playwright from the current directory (frontend/), not from this file's folder.
+const { chromium } = createRequire(path.join(process.cwd(), 'package.json'))('@playwright/test')
 
 const [appUrl, audioDir, outDir] = process.argv.slice(2)
 const durations = Object.fromEntries(

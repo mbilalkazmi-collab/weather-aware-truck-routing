@@ -58,3 +58,16 @@ Reviewer: Antigravity `gemini-4-neon` (thought level high). Findings and handlin
 8. Overlap test missed long straight segments — **fixed** (resample every 0.5/2 km).
 9. Dead code / duplicate ≥ 55 mph reason — **fixed**; *rejected* inlining `Path._interpolate`: one private helper keeps `at_distance` readable.
 10. Missing tests — **added** (time-varying forecast at ETA, non-UTC offsets, > 7 days, index edges, load-rule precedence, detour dedup).
+
+### Frontend milestone (commit b731c6c)
+1. Map clicks on overlapping layers fired several handlers — **fixed** (one click handler using `queryRenderedFeatures`, checkpoints first).
+2. Changing the interval re-planned with an invalid form — **fixed** (`reportValidity()` before re-planning; same interval is a no-op).
+3. Tiny risk miles showed as "0.0" — **fixed** (`<0.1` label).
+4. Truck marker re-created each tick / off-route after arrival — **fixed** (one marker, hidden outside the trip; cached cumulative miles).
+5. Mobile layout overflowed — **fixed** (stacked layout under 800 px).
+6. Slider play used a stale hour and kept running after a new plan — **fixed** (functional updater; slider remounts per plan).
+7. Low contrast of white text on yellow — **fixed** (`RISK_TEXT` dark text on Moderate).
+8. Load input allowed decimals — **fixed** (`step=1`).
+9. Dockerfile ran gunicorn under a shell (no SIGTERM) — **fixed** (`exec`).
+
+Tester (Codex `gpt-6.2-sol`) bugs from browser QA: a rate-limited detour aborted the remaining detours (**fixed**: stop detours on 429, keep found routes), a route with < 2 coordinates crashed the planner (**fixed**: skipped), and checkpoint rows used unstable keys (**fixed**).
