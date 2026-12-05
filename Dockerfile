@@ -21,4 +21,4 @@ USER app
 EXPOSE 8000
 # One worker keeps the in-process cache and the 1 req/s OSRM/Nominatim throttles shared;
 # threads handle concurrent requests while they wait on upstream APIs.
-CMD gunicorn config.wsgi:application --bind 0.0.0.0:${PORT} --workers 1 --threads 8 --timeout 120 --access-logfile -
+CMD exec gunicorn config.wsgi:application --bind 0.0.0.0:${PORT} --workers 1 --threads 8 --timeout 120 --access-logfile -
