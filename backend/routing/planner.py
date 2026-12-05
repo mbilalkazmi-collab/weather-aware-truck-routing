@@ -15,8 +15,10 @@ from .risk import Risk, assess, continuous_index
 ROUTE_COUNT = 3
 TRUCK_MAX_SPEED_MPH = 65
 HEATMAP_HOURS = 48
-WEATHER_CELL_DEG = 0.1  # checkpoints share forecasts per ~11 km cell
-HEATMAP_MAX_POINTS = 350
+# Checkpoints and the heatmap share one 0.25° lattice (~28 km, the GFS grid) so
+# Open-Meteo is asked about each location once; it meters every location as a call.
+WEATHER_CELL_DEG = 0.25
+HEATMAP_MAX_POINTS = 200
 DETOUR_OFFSETS = (0.2, -0.2, 0.35, -0.35)  # fraction of straight-line distance
 MAX_DETOUR_RATIO = 1.6  # reject detours longer than this vs the fastest route
 DUPLICATE_OVERLAP = 0.85  # share of vertices within 1 km of an existing route
@@ -82,7 +84,8 @@ def find_routes(origin: clients.Place, dest: clients.Place) -> list[geo.Path]:
         except clients.UpstreamError:
             continue  # optional extra route; keep what we already have
         for raw in detours:
-            cand = to_path(raw)
+            coords, secs = geo.remove_loops(geo.decode_polyline(raw.polyline6), raw.segment_seconds)
+            cand = geo.build_path(coords, secs, TRUCK_MAX_SPEED_MPH)
             if cand.length_m > MAX_DETOUR_RATIO * paths[0].length_m:
                 continue
             if all(_overlap(cand, p) < DUPLICATE_OVERLAP for p in paths):
@@ -93,30 +96,27 @@ def find_routes(origin: clients.Place, dest: clients.Place) -> list[geo.Path]:
 # --- Heatmap grid ------------------------------------------------------------
 
 def corridor_grid(paths: list[geo.Path]) -> tuple[list[tuple[float, float]], float]:
-    """Regular lon/lat grid points within ~1.5 cells of any route. Returns (points, spacing_deg)."""
+    """Grid points within one cell of any route (a 3x3 block around each route cell).
+
+    Spacing is the smallest multiple of WEATHER_CELL_DEG that keeps the grid
+    under HEATMAP_MAX_POINTS. Returns (points, spacing_deg).
+    """
     pts = [p for path in paths for p in geo.thin(path.coords, 3000)]
-    lons, lats = [p[0] for p in pts], [p[1] for p in pts]
-    span = max(max(lons) - min(lons), max(lats) - min(lats), 0.5)
-    # Corridor area grows ~linearly with span, so spacing scales ~linearly to cap the point count.
-    spacing = max(0.1, round(span / 40, 2))
+    k = 1
     while True:
+        spacing = k * WEATHER_CELL_DEG
         cells = {(round(lon / spacing), round(lat / spacing)) for lon, lat in pts}
-        grid = {
-            (cx + dx, cy + dy)
-            for cx, cy in cells
-            for dx in range(-2, 3)
-            for dy in range(-2, 3)
-            if dx * dx + dy * dy <= 4
-        }
+        grid = {(cx + dx, cy + dy) for cx, cy in cells for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
         if len(grid) <= HEATMAP_MAX_POINTS:
-            return sorted((cx * spacing, cy * spacing) for cx, cy in grid), spacing
-        spacing = round(spacing * 1.25, 3)
+            return sorted(_snap((cx * spacing, cy * spacing)) for cx, cy in grid), spacing
+        k += 1
 
 
 # --- Plan ----------------------------------------------------------------------
 
-def _cell(point: tuple[float, float]) -> tuple[float, float]:
-    return (round(point[0] / WEATHER_CELL_DEG) * WEATHER_CELL_DEG, round(point[1] / WEATHER_CELL_DEG) * WEATHER_CELL_DEG)
+def _snap(point: tuple[float, float]) -> tuple[float, float]:
+    """Nearest lattice node, rounded so equal nodes compare equal as dict keys."""
+    return tuple(round(round(v / WEATHER_CELL_DEG) * WEATHER_CELL_DEG, 4) for v in point)
 
 
 def plan_trip(req: TripRequest) -> dict:
@@ -126,17 +126,16 @@ def plan_trip(req: TripRequest) -> dict:
 
     start = req.departure.replace(minute=0, second=0, microsecond=0)
     longest_h = math.ceil(max(p.duration_s for p in paths) / 3600) + 1
-    cells = sorted({_cell(s.point) for route in samples for s in route})
-    weather = clients.forecast(cells + grid, start, max(HEATMAP_HOURS, longest_h))
-    by_cell = dict(zip(cells, weather[: len(cells)], strict=True))
-    grid_weather = weather[len(cells) :]
+    locations = sorted({_snap(s.point) for route in samples for s in route} | set(grid))
+    weather = clients.forecast(locations, start, max(HEATMAP_HOURS, longest_h))
+    by_cell = dict(zip(locations, weather, strict=True))
 
     routes, summaries = [], []
     for route_id, (path, route_samples) in enumerate(zip(paths, samples, strict=True)):
         checkpoints, segments = [], []
         for s in route_samples:
             eta = req.departure + timedelta(seconds=s.elapsed_s)
-            wx = by_cell[_cell(s.point)]
+            wx = by_cell[_snap(s.point)]
             h = wx.hour_index(eta)
             result = assess(wx.wind_mph[h], wx.rain_in[h], wx.snow_in[h], req.load_lb)
             segment_mi = s.segment_m / geo.METERS_PER_MILE
@@ -203,7 +202,7 @@ def plan_trip(req: TripRequest) -> dict:
                         for h in range(HEATMAP_HOURS + 1)
                     ],
                 }
-                for (lon, lat), w in zip(grid, grid_weather, strict=True)
+                for (lon, lat), w in ((g, by_cell[g]) for g in grid)
             ],
         },
     }

@@ -78,6 +78,19 @@ class SamplingTest(SimpleTestCase):
         self.assertAlmostEqual(point[1], 0.25)
 
 
+class RemoveLoopsTest(SimpleTestCase):
+    def test_out_and_back_spur_is_removed_with_its_time(self):
+        # A -> B -> S1 -> S2 -> S1 -> B -> C : the spur B..S2..B is cut.
+        a, b, s1, s2, c = (0, 0), (0, 1), (1, 1), (2, 1), (0, 2)
+        coords, secs = geo.remove_loops([a, b, s1, s2, s1, b, c], [10, 1, 2, 2, 1, 20])
+        self.assertEqual(coords, [a, b, c])
+        self.assertEqual(secs, [10, 20])
+
+    def test_simple_path_unchanged(self):
+        coords = [(0, 0), (0, 1), (1, 1)]
+        self.assertEqual(geo.remove_loops(coords, [1, 2]), (coords, [1, 2]))
+
+
 class ThinTest(SimpleTestCase):
     def test_keeps_ends_and_drops_close_vertices(self):
         coords = [(0, 0), (0, 0.0001), (0, 0.0002), (0, 0.01), (0, 0.0101)]

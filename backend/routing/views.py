@@ -33,10 +33,12 @@ def plan(request):
         return Response({"detail": str(exc)}, status=status.HTTP_422_UNPROCESSABLE_ENTITY)
     except clients.UpstreamError as exc:
         log.warning("upstream failure: %s", exc)
-        return Response(
-            {"detail": "A routing or weather service is unavailable. Please retry in a minute."},
-            status=status.HTTP_502_BAD_GATEWAY,
+        detail = (
+            "The free weather/routing APIs are rate-limiting this server. Please retry in a minute."
+            if isinstance(exc, clients.RateLimited)
+            else "A routing or weather service is unavailable. Please retry in a minute."
         )
+        return Response({"detail": detail}, status=status.HTTP_502_BAD_GATEWAY)
     return Response(result)
 
 

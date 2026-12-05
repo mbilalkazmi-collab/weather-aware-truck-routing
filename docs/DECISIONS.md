@@ -22,15 +22,17 @@ Each entry: the choice, then a one-line reason. The applicant was unavailable du
 - **Each checkpoint represents the half-way stretch on each side** (first and last get half segments). Reason: miles per risk level then sum exactly to route length.
 - **ETA = departure + cumulative OSRM segment durations**, linear inside a segment, with each segment's speed **capped at 65 mph** for a truck. Reason: OSRM's public server only has a car profile; 65 mph is a common truck speed limit. No HOS breaks are modelled (limitation).
 - **Forecast hour = nearest hour to the ETA.** Reason: Open-Meteo is hourly; nearest is unbiased.
-- **Checkpoints share forecasts per 0.1° (~11 km) cell.** Reason: Open-Meteo's US models are ~3 km–13 km; snapping cuts API calls several-fold within the free quota.
+- **Checkpoints read the forecast of the nearest node of a 0.25° (~28 km) lattice, shared with the heatmap.** Reason: Open-Meteo meters every location as one call (600/min, 10,000/day per IP); a first version at 0.1° plus a separate heatmap grid hit HTTP 429 after two plans. 0.25° is the GFS grid; a 10-mile-interval Chicago→Denver plan now needs ~300 locations instead of ~650.
 
 ## Routes
 - **Public OSRM demo server with `alternatives=3`; if it returns fewer than 3, detours via points perpendicular to the origin–destination midline (±20 %, ±35 % of straight distance).** Candidates longer than 1.6× the fastest route or overlapping an existing route by ≥ 85 % are rejected. Reason: OSRM usually returns only 1–2 alternatives on long trips.
+- **Via-point detours have out-and-back spurs removed** (any stretch returning to an already visited vertex is cut, with its time). Reason: a via point snapped to a side road makes the router drive in and back out; that spur is not part of a real alternative.
 - **US-only geocoding (Nominatim `countrycodes=us`).** Reason: US trucking context (mph, lb).
 - **OSRM and Nominatim calls throttled to 1 req/s per process and cached.** Reason: their usage policies.
 
 ## Heatmap
-- **Weather is fetched once for a corridor grid** (points within ~2 cells of any route, ≤ 350 points, adaptive spacing) for departure → +48 h; the slider only changes a MapLibre paint property. Reason: no refetch per tick, smooth slider.
+- **Weather is fetched once for a corridor grid** (the 3×3 block of cells around every route cell, ≤ 200 points, spacing = smallest multiple of 0.25° that fits) for departure → +48 h; the slider only changes a MapLibre paint property. Reason: no refetch per tick, smooth slider, bounded API quota.
+- **Heatmap drawn as blurred circles sized to one grid cell** (radius scaled by 1/cos(latitude) for Mercator) rather than MapLibre's density `heatmap` layer. Reason: a density heatmap sums neighbouring points, so its colour would not equal the forecast value; a circle's colour is the value itself.
 - **Heatmap shows a continuous 0–4 risk index** (piecewise-linear between the table's band edges, worst of wind/rain/snow, load rules excluded). Reason: discrete levels would show nothing in calm weather; the floor of the index equals the checkpoint level, so colours line up.
 - **Slider hour 0 = departure hour.** Reason: the heatmap supports the trip decision, so it is anchored to the trip.
 

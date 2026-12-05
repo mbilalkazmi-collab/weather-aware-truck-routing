@@ -22,6 +22,10 @@ class UpstreamError(Exception):
     """A third-party API failed or returned something unusable."""
 
 
+class RateLimited(UpstreamError):
+    """The API answered 429 (quota or per-minute limit)."""
+
+
 class _Throttle:
     def __init__(self, min_interval_s: float):
         self.min_interval_s = min_interval_s
@@ -51,7 +55,9 @@ def _get_json(url: str, params: dict, ttl_s: int, throttle: _Throttle | None = N
         resp = requests.get(url, params=params, timeout=TIMEOUT_S, headers={"User-Agent": settings.HTTP_USER_AGENT})
     except requests.RequestException as exc:
         raise UpstreamError(f"{url}: {exc}") from exc
-    if resp.status_code >= 500 or resp.status_code == 429:
+    if resp.status_code == 429:
+        raise RateLimited(f"{url}: HTTP 429")
+    if resp.status_code >= 500:
         raise UpstreamError(f"{url}: HTTP {resp.status_code}")
     try:
         data = resp.json()

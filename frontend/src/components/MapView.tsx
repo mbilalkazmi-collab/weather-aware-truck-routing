@@ -7,11 +7,16 @@ import {
   Popup,
   type ExpressionSpecification,
   type GeoJSONSource,
+  setWorkerUrl,
 } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
+// MapLibre v6 ships its worker as a separate ES module; let Vite bundle it and pass the URL.
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import { useEffect, useRef, useState } from 'react'
 import { HEAT_STOPS, RISK_COLORS, RISK_LABELS, formatTime, positionAt, routeName } from '../risk'
 import type { Plan } from '../types'
+
+setWorkerUrl(workerUrl)
 
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron'
 const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] }
@@ -121,7 +126,7 @@ export default function MapView({ plan, selectedId, hour, showHeatmap, onSelect 
         id: 'heat',
         type: 'circle',
         source: 'heat',
-        paint: { 'circle-color': heatColor(0), 'circle-blur': 0.9, 'circle-opacity': 0.55, 'circle-radius': 0 },
+        paint: { 'circle-color': heatColor(0), 'circle-blur': 1, 'circle-opacity': 0.5, 'circle-radius': 0 },
       }, firstLabel)
       map.addLayer({
         id: 'routes-casing',
@@ -192,7 +197,9 @@ export default function MapView({ plan, selectedId, hour, showHeatmap, onSelect 
     if (!plan) return
 
     // Radius in pixels covering one grid cell at every zoom (pixels per degree doubles per zoom level).
-    const r0 = (plan.heatmap.spacing_deg * 512) / 360
+    // Mercator stretches a degree of latitude by 1/cos(lat), so size by the taller dimension.
+    const midLat = (plan.origin.lat + plan.destination.lat) / 2
+    const r0 = (plan.heatmap.spacing_deg * 512) / 360 / Math.cos((midLat * Math.PI) / 180)
     map.setPaintProperty('heat', 'circle-radius', ['interpolate', ['exponential', 2], ['zoom'], 0, r0, 14, r0 * 2 ** 14])
 
     const bounds = new LngLatBounds()

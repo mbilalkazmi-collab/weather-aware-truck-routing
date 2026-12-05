@@ -114,6 +114,29 @@ def sample_checkpoints(path: Path, interval_mi: float) -> list[Sample]:
     return samples
 
 
+def remove_loops(coords: list[LonLat], segment_seconds: list[float]) -> tuple[list[LonLat], list[float]]:
+    """Cut out any stretch that returns to a vertex already visited.
+
+    A via point snapped onto a side road makes the router drive in and back
+    out the same way; the out-and-back spur is not a real alternative.
+    """
+    key = lambda c: (round(c[0], 5), round(c[1], 5))  # noqa: E731
+    out_c, out_s = [coords[0]], []
+    seen = {key(coords[0]): 0}
+    for c, secs in zip(coords[1:], segment_seconds, strict=True):
+        k = key(c)
+        if k in seen:  # back at an earlier vertex: drop the loop
+            idx = seen[k]
+            for dropped in out_c[idx + 1 :]:
+                seen.pop(key(dropped), None)
+            del out_c[idx + 1 :], out_s[idx:]
+            continue
+        out_c.append(c)
+        out_s.append(secs)
+        seen[k] = len(out_c) - 1
+    return out_c, out_s
+
+
 def thin(coords: list[LonLat], min_step_m: float) -> list[LonLat]:
     """Drop vertices closer than min_step_m to the last kept one (keeps both ends)."""
     if len(coords) < 3:
