@@ -5,19 +5,22 @@ set -euo pipefail
 AUDIO=$1
 OUT=$2
 DEST=$3
-VIDEO=$(ls -t "$OUT"/*.webm | head -1)
+[[ -f "$OUT/timeline.json" ]] || { echo "missing $OUT/timeline.json" >&2; exit 1; }
+
+# Newest recording, and one "id<TAB>start-ms" line per scene (narration starts 0.5 s into its scene).
+VIDEO=$(python3 -c 'import glob, os, sys; print(max(glob.glob(os.path.join(sys.argv[1], "*.webm")), key=os.path.getmtime))' "$OUT")
+SCENES=$(python3 -c 'import json, sys; [print(s["id"], int(s["start"] * 1000) + 500, sep="\t") for s in json.load(open(sys.argv[1]))]' "$OUT/timeline.json")
 
 inputs=()
 filters=""
 labels=""
 i=1
-while IFS=$'\t' read -r id start; do
+while IFS=$'\t' read -r id ms; do
   inputs+=(-i "$AUDIO/$id.aiff")
-  ms=$(python3 -c "print(int(float('$start')*1000) + 500)")
   filters+="[$i:a]adelay=${ms}|${ms}[a$i];"
   labels+="[a$i]"
   i=$((i + 1))
-done < <(python3 -c "import json,sys; [print(f\"{s['id']}\t{s['start']}\") for s in json.load(open('$OUT/timeline.json'))]")
+done <<< "$SCENES"
 n=$((i - 1))
 
 ffmpeg -y -loglevel error -i "$VIDEO" "${inputs[@]}" \

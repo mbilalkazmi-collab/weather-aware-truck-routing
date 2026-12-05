@@ -309,6 +309,28 @@ class DetourDedupTest(SimpleTestCase):
 
             self.assertEqual(len(find_routes(ORIGIN, DEST)), 1)
 
+    def test_detours_stop_when_the_time_budget_is_spent(self):
+        from routing import planner
+
+        calls = []
+
+        def osrm(waypoints, alternatives=0):
+            calls.append(waypoints)
+            return [raw_route(0.3)]
+
+        clock = iter([0.0, planner.DETOUR_BUDGET_S + 1])
+        with mock.patch.object(clients, "osrm_routes", side_effect=osrm), \
+                mock.patch.object(planner.time, "monotonic", side_effect=lambda: next(clock)):
+            self.assertEqual(len(planner.find_routes(ORIGIN, DEST)), 1)
+        self.assertEqual(len(calls), 1)  # only the primary request; no detours after the budget
+
+
+class SettingsTest(SimpleTestCase):
+    def test_api_answers_json_to_a_browser_accept_header(self):
+        resp = self.client.get("/api/health/", HTTP_ACCEPT="text/html,application/xhtml+xml,*/*")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp["Content-Type"], "application/json")
+
 
 class UpstreamParsingTest(SimpleTestCase):
     def setUp(self):

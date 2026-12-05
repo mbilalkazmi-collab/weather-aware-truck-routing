@@ -7,5 +7,5 @@ frontend/playwright-report
 docs/private
 docs/*.mp4
 .git
-.env
-.env.*
+**/.env
+**/.env.*

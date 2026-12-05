@@ -71,3 +71,14 @@ Reviewer: Antigravity `gemini-4-neon` (thought level high). Findings and handlin
 9. Dockerfile ran gunicorn under a shell (no SIGTERM) — **fixed** (`exec`).
 
 Tester (Codex `gpt-6.2-sol`) bugs from browser QA: a rate-limited detour aborted the remaining detours (**fixed**: stop detours on 429, keep found routes), a route with < 2 coordinates crashed the planner (**fixed**: skipped), and checkpoint rows used unstable keys (**fixed**).
+
+### Deploy milestone (commit c9af091)
+1. `DEBUG` defaulted to on — **fixed** (defaults to off; `DJANGO_DEBUG=1` for development; README updated).
+2. Browsers opening `/api/health/` got a 500 (DRF's browsable renderer has no templates) — **fixed** (JSON renderer only; test).
+3. Slow router could push `/api/plan/` past a serverless time limit — **fixed** (detours stop after a 15 s budget and keep the routes found; test). *Rejected* concurrent Open-Meteo batches: a plan needs 2–3 batches, so it adds complexity for little gain.
+4. `.dockerignore` only excluded root `.env` files — **fixed** (`**/.env*`).
+5. Security settings — **fixed**: per-process random `SECRET_KEY` when none is set in production (nothing signed is persisted), trimmed `ALLOWED_HOSTS`, `X-Frame-Options`, `SECURE_PROXY_SSL_HEADER`, removed the unused `DJANGO_CSRF_TRUSTED_ORIGINS`. *Rejected* CSRF middleware (a cookieless JSON API has no session to forge) and HSTS / SSL redirect (the hosting proxy terminates TLS and redirects).
+6. GHCR tag breaks for uppercase owners — **fixed** (lowercased image name).
+7. Walkthrough recorder could race the 10 mi re-plan and assumed 3 routes — **fixed** (waits for "every 10 mi"; loops over the actual cards).
+8. `build.sh` swallowed `timeline.json` errors — **fixed** (explicit check, paths passed as arguments).
+9. `.vercel/` not ignored — **fixed**.

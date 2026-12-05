@@ -63,7 +63,8 @@ await scene('inputs', 12, async () => {
 
 await scene('routes', 8, async () => {
   const cards = page.locator('[data-testid^="route-card-"]')
-  for (let i = 0; i < 3; i++) {
+  const count = await cards.count() // usually 3; fewer if the router found fewer distinct routes
+  for (let i = 0; i < count; i++) {
     await cards.nth(i).hover()
     await sleep(2500)
   }
@@ -89,7 +90,7 @@ await scene('interval', 10, async () => {
   await page.locator('.sidebar').evaluate((el) => el.scrollTo({ top: 0, behavior: 'smooth' }))
   await sleep(1000)
   await page.getByRole('button', { name: '10 mi' }).click()
-  await page.getByRole('button', { name: 'Plan routes' }).waitFor({ timeout: 120_000 })
+  await page.getByText('every 10 mi').waitFor({ timeout: 120_000 }) // rendered only once the re-plan is done
   await sleep(3000)
 })
 

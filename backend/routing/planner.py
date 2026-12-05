@@ -5,6 +5,7 @@ weather fetch so the frontend slider never needs another request.
 """
 
 import math
+import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -22,6 +23,7 @@ HEATMAP_MAX_POINTS = 200
 DETOUR_OFFSETS = (0.2, -0.2, 0.35, -0.35)  # fraction of straight-line distance
 MAX_DETOUR_RATIO = 1.6  # reject detours longer than this vs the fastest route
 DUPLICATE_OVERLAP = 0.85  # share of vertices within 1 km of an existing route
+DETOUR_BUDGET_S = 15  # stop looking for extra routes after this, so a slow router cannot time out the request
 
 
 class PlanError(Exception):
@@ -67,6 +69,7 @@ def _detour_via(origin: clients.Place, dest: clients.Place, offset: float) -> tu
 
 def find_routes(origin: clients.Place, dest: clients.Place) -> list[geo.Path]:
     """Up to three distinct routes: OSRM alternatives, topped up with via-point detours."""
+    started = time.monotonic()
     ends = [(origin.lon, origin.lat), (dest.lon, dest.lat)]
     to_path = lambda r: geo.build_path(geo.decode_polyline(r.polyline6), r.segment_seconds, TRUCK_MAX_SPEED_MPH)  # noqa: E731
     paths = [to_path(r) for r in clients.osrm_routes(ends, alternatives=ROUTE_COUNT)]
@@ -76,7 +79,7 @@ def find_routes(origin: clients.Place, dest: clients.Place) -> list[geo.Path]:
         raise PlanError("Origin and destination are less than a mile apart.")
 
     for offset in DETOUR_OFFSETS:
-        if len(paths) >= ROUTE_COUNT:
+        if len(paths) >= ROUTE_COUNT or time.monotonic() - started > DETOUR_BUDGET_S:
             break
         via = _detour_via(origin, dest, offset)
         try:

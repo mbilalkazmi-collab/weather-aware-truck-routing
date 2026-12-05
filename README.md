@@ -86,7 +86,7 @@ Requires Python 3.12+ with [uv](https://docs.astral.sh/uv/) and Node 20+.
 # Backend (http://127.0.0.1:8000)
 cd backend
 uv sync
-uv run python manage.py runserver
+DJANGO_DEBUG=1 uv run python manage.py runserver
 
 # Frontend dev server (http://localhost:5173, proxies /api to :8000)
 cd frontend
@@ -103,7 +103,7 @@ docker build -t truck-routing .
 docker run -p 8000:8000 -e DJANGO_SECRET_KEY=change-me truck-routing
 ```
 
-Environment variables (all optional): `DJANGO_SECRET_KEY`, `DJANGO_DEBUG` (default `1` locally, `0` in Docker), `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`, and `NOMINATIM_URL` / `OSRM_URL` / `OPEN_METEO_URL` to point at self-hosted instances.
+Environment variables (all optional): `DJANGO_SECRET_KEY`, `DJANGO_DEBUG` (default `0`; set `1` for development), `DJANGO_ALLOWED_HOSTS`, and `NOMINATIM_URL` / `OSRM_URL` / `OPEN_METEO_URL` to point at self-hosted instances.
 
 ## Tests
 
