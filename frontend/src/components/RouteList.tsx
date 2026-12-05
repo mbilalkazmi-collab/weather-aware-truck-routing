@@ -1,4 +1,4 @@
-import { RISK_COLORS, RISK_LABELS, RISK_LEVELS, formatDuration, formatMiles, formatTime, routeName } from '../risk'
+import { RISK_COLORS, RISK_LABELS, RISK_LEVELS, formatDuration, formatMiles, formatRiskMiles, formatTime, routeName } from '../risk'
 import type { Plan, Route } from '../types'
 
 function RiskBar({ route }: { route: Route }) {
@@ -57,7 +57,7 @@ export default function RouteList({ plan, selectedId, onSelect }: Props) {
             <RiskBar route={r} />
             <div className="route-risk">
               <span>
-                Worst: <b style={{ color: RISK_COLORS[r.max_risk] }}>{RISK_LABELS[r.max_risk]}</b>
+                Worst: <b style={{ color: r.max_risk === 'MODERATE' ? '#a16207' : RISK_COLORS[r.max_risk] }}>{RISK_LABELS[r.max_risk]}</b>
               </span>
               <span>Avg risk {r.avg_risk.toFixed(2)} / 4</span>
             </div>
@@ -66,7 +66,7 @@ export default function RouteList({ plan, selectedId, onSelect }: Props) {
                 {notable.map((l) => (
                   <span key={l}>
                     <i style={{ background: RISK_COLORS[l] }} />
-                    {r.miles_by_risk[l].toFixed(0)} mi {RISK_LABELS[l]}
+                    {formatRiskMiles(r.miles_by_risk[l])} mi {RISK_LABELS[l]}
                   </span>
                 ))}
               </div>

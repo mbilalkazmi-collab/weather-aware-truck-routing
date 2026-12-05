@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchPlan } from './api'
 import CheckpointTable from './components/CheckpointTable'
 import MapView from './components/MapView'
@@ -10,6 +10,7 @@ import type { Plan, PlanRequest } from './types'
 
 export default function App() {
   const [plan, setPlan] = useState<Plan | null>(null)
+  const [planVersion, setPlanVersion] = useState(0) // remounts the slider (stops Play) on each new plan
   const [selectedId, setSelectedId] = useState(0)
   const [hour, setHour] = useState(0)
   const [showHeatmap, setShowHeatmap] = useState(true)
@@ -25,7 +26,9 @@ export default function App() {
     setError('')
     try {
       const result = await fetchPlan(req, ctrl.signal)
+      if (ctrl.signal.aborted) return
       setPlan(result)
+      setPlanVersion((v) => v + 1)
       setSelectedId(result.recommended_route_id)
       setHour(0)
     } catch (e) {
@@ -34,6 +37,8 @@ export default function App() {
       if (inFlight.current === ctrl) setLoading(false)
     }
   }, [])
+
+  useEffect(() => () => inFlight.current?.abort(), [])
 
   const selected = plan?.routes[selectedId]
 
@@ -69,6 +74,7 @@ export default function App() {
         </div>
         {plan && (
           <TimeSlider
+            key={planVersion}
             start={plan.heatmap.start}
             maxHour={plan.heatmap.hours - 1}
             hour={hour}

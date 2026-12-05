@@ -332,3 +332,15 @@ class UpstreamParsingTest(SimpleTestCase):
         with mock.patch("routing.clients.requests.get", return_value=resp):
             with self.assertRaises(clients.UpstreamError):
                 clients.forecast([(-100, 40)], timezone.now(), 5)
+
+
+class HeatmapEdgeTest(PlanApiBase):
+    def test_severe_top_edge_stays_below_no_travel_after_rounding(self):
+        def edge(points, start, hours):
+            n = hours + 1
+            return [clients.HourlyWeather(start, [0.0] * n, [0.0] * n, [1.0] * n, [0.0] * n) for _ in points]
+
+        with mock.patch.object(clients, "forecast", side_effect=edge):
+            data = self.client.post("/api/plan/", self.body, format="json").json()
+        self.assertEqual(data["routes"][0]["checkpoints"][0]["risk"], "SEVERE")
+        self.assertTrue(all(3 <= v < 4 for p in data["heatmap"]["points"] for v in p["index"]))

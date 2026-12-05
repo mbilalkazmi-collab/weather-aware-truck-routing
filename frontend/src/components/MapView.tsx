@@ -13,7 +13,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 // MapLibre v6 ships its worker as a separate ES module; let Vite bundle it and pass the URL.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import { useEffect, useRef, useState } from 'react'
-import { HEAT_STOPS, RISK_COLORS, RISK_LABELS, formatTime, positionAt, routeName } from '../risk'
+import { HEAT_STOPS, RISK_COLORS, RISK_LABELS, RISK_TEXT, formatTime, positionAt, routeName } from '../risk'
 import type { Plan } from '../types'
 
 setWorkerUrl(workerUrl)
@@ -51,7 +51,7 @@ function checkpointsGeoJSON(plan: Plan): FeatureCollection {
     features: plan.routes.flatMap((r) =>
       r.checkpoints.map((c, i) => ({
         type: 'Feature' as const,
-        properties: { route: r.id, index: i, color: RISK_COLORS[c.risk], score: c.risk_score },
+        properties: { route: r.id, index: i, color: RISK_COLORS[c.risk] },
         geometry: { type: 'Point' as const, coordinates: [c.lon, c.lat] },
       })),
     ),
@@ -77,7 +77,7 @@ function popupHtml(plan: Plan, routeId: number, index: number): string {
   return `
     <div class="pop">
       <div class="pop-title">${routeName(route)} · mile ${c.mile.toFixed(0)}</div>
-      <div class="pop-risk" style="background:${RISK_COLORS[c.risk]}">${RISK_LABELS[c.risk]}</div>
+      <div class="pop-risk" style="background:${RISK_COLORS[c.risk]};color:${RISK_TEXT[c.risk]}">${RISK_LABELS[c.risk]}</div>
       ${reasons}
       <table>
         <tr><th>ETA</th><td>${formatTime(c.eta)}</td></tr>
@@ -93,6 +93,7 @@ export default function MapView({ plan, selectedId, hour, showHeatmap, onSelect 
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
   const truckRef = useRef<Marker | null>(null)
+  const popupRef = useRef<Popup | null>(null)
   const planRef = useRef<Plan | null>(plan)
   const onSelectRef = useRef(onSelect)
   const [ready, setReady] = useState(false)
@@ -158,20 +159,20 @@ export default function MapView({ plan, selectedId, hour, showHeatmap, onSelect 
         map.on('mouseenter', layer, () => (map.getCanvas().style.cursor = 'pointer'))
         map.on('mouseleave', layer, () => (map.getCanvas().style.cursor = ''))
       }
-      map.on('click', 'checkpoints', (e) => {
-        const f = e.features?.[0]
+      // One handler so a checkpoint click is not overridden by the route line underneath it.
+      map.on('click', (e) => {
         const current = planRef.current
-        if (!f || !current) return
+        if (!current) return
+        const [f] = map.queryRenderedFeatures(e.point, { layers: ['checkpoints', 'routes'] })
+        if (!f) return
+        if (f.layer.id === 'routes') return onSelectRef.current(Number(f.properties.id))
         const { route, index } = f.properties as { route: number; index: number }
         onSelectRef.current(route)
-        new Popup({ maxWidth: '280px' })
+        popupRef.current?.remove()
+        popupRef.current = new Popup({ maxWidth: '280px' })
           .setLngLat((f.geometry as Point).coordinates as [number, number])
           .setHTML(popupHtml(current, route, index))
           .addTo(map)
-      })
-      map.on('click', 'routes', (e) => {
-        const id = e.features?.[0]?.properties?.id
-        if (id !== undefined) onSelectRef.current(Number(id))
       })
       setReady(true)
     })
@@ -184,6 +185,7 @@ export default function MapView({ plan, selectedId, hour, showHeatmap, onSelect 
     return () => {
       map.remove()
       mapRef.current = null
+      setReady(false)
     }
   }, [])
 
@@ -194,6 +196,7 @@ export default function MapView({ plan, selectedId, hour, showHeatmap, onSelect 
     ;(map.getSource('routes') as GeoJSONSource).setData(plan ? routesGeoJSON(plan) : EMPTY)
     ;(map.getSource('checkpoints') as GeoJSONSource).setData(plan ? checkpointsGeoJSON(plan) : EMPTY)
     ;(map.getSource('heat') as GeoJSONSource).setData(plan ? heatGeoJSON(plan) : EMPTY)
+    popupRef.current?.remove()
     if (!plan) return
 
     // Radius in pixels covering one grid cell at every zoom (pixels per degree doubles per zoom level).
@@ -218,6 +221,7 @@ export default function MapView({ plan, selectedId, hour, showHeatmap, onSelect 
     map.setPaintProperty('checkpoints', 'circle-radius', ['case', cpSel, 6, 3.5])
     map.setPaintProperty('checkpoints', 'circle-opacity', ['case', cpSel, 1, 0.6])
     map.setPaintProperty('checkpoints', 'circle-stroke-opacity', ['case', cpSel, 1, 0.6])
+    map.setLayoutProperty('checkpoints', 'circle-sort-key', ['case', cpSel, 1, 0])
     // Draw the selected route on top of the others.
     map.setLayoutProperty('routes', 'line-sort-key', ['case', isSel, 1, 0])
     map.setLayoutProperty('routes-casing', 'line-sort-key', ['case', isSel, 1, 0])
@@ -233,10 +237,12 @@ export default function MapView({ plan, selectedId, hour, showHeatmap, onSelect 
     const truck = truckRef.current!
     const route = plan?.routes[selectedId]
     if (!plan || !route) return void truck.remove()
+    // Slider hours are whole hours from the departure hour; before departure the truck waits at
+    // the origin and after arrival it is parked at the destination.
     const at = new Date(plan.heatmap.start).getTime() + hour * 3600_000
-    const pos = positionAt(route, (at - new Date(plan.departure).getTime()) / 1000)
-    if (pos) truck.setLngLat(pos).addTo(map)
-    else truck.remove()
+    const elapsed = Math.min(Math.max((at - new Date(plan.departure).getTime()) / 1000, 0), route.duration_s)
+    truck.setLngLat(positionAt(route, elapsed)!)
+    if (!truck.getElement().isConnected) truck.addTo(map)
   }, [hour, showHeatmap, plan, selectedId, ready])
 
   return <div ref={container} className="map" data-testid="map" />

@@ -102,7 +102,7 @@ def continuous_index(wind_mph: float, rain_in_hr: float, snow_in_hr: float) -> f
             if value < hi:
                 return level + (value - lo) / (hi - lo)
         if severe_inclusive and value == edges[-1]:
-            return 3.999  # rain 1.00 / snow 3.0 are still Severe
+            return 3.99  # rain 1.00 / snow 3.0 are still Severe (2 dp survives the API's rounding)
         return 4.0
 
     return max(

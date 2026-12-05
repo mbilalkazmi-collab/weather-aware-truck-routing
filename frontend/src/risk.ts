@@ -4,10 +4,24 @@ export const RISK_LEVELS: RiskLevel[] = ['LOW', 'MODERATE', 'HIGH', 'SEVERE', 'N
 
 export const RISK_COLORS: Record<RiskLevel, string> = {
   LOW: '#16a34a',
-  MODERATE: '#eab308',
+  MODERATE: '#eab308', // yellow: pair with dark text (see RISK_TEXT)
   HIGH: '#f97316',
   SEVERE: '#dc2626',
   NO_TRAVEL: '#7e22ce',
+}
+
+/** Readable text colour on each risk colour (yellow needs dark text for contrast). */
+export const RISK_TEXT: Record<RiskLevel, string> = {
+  LOW: '#fff',
+  MODERATE: '#422006',
+  HIGH: '#fff',
+  SEVERE: '#fff',
+  NO_TRAVEL: '#fff',
+}
+
+export function formatRiskMiles(mi: number): string {
+  if (mi > 0 && mi < 0.1) return '<0.1'
+  return mi < 10 ? mi.toFixed(1) : mi.toFixed(0)
 }
 
 export const RISK_LABELS: Record<RiskLevel, string> = {
@@ -63,6 +77,20 @@ export function interpolate(xs: number[], ys: number[], x: number): number {
   return ys[i - 1] + f * (ys[i] - ys[i - 1])
 }
 
+const cumCache = new WeakMap<Route, number[]>()
+
+/** Cumulative miles at each geometry vertex, computed once per route (the slider calls this per tick). */
+function cumulativeMiles(route: Route): number[] {
+  let cum = cumCache.get(route)
+  if (!cum) {
+    const g = route.geometry
+    cum = [0]
+    for (let i = 1; i < g.length; i++) cum.push(cum[i - 1] + haversineMi(g[i - 1], g[i]))
+    cumCache.set(route, cum)
+  }
+  return cum
+}
+
 /**
  * Where the truck is `elapsedS` seconds after departure: the elapsed time is
  * converted to a mile via the checkpoints' (mile, elapsed) pairs, then that
@@ -78,8 +106,7 @@ export function positionAt(route: Route, elapsedS: number): [number, number] | n
     elapsedS,
   )
   const geom = route.geometry
-  const cum = [0]
-  for (let i = 1; i < geom.length; i++) cum.push(cum[i - 1] + haversineMi(geom[i - 1], geom[i]))
+  const cum = cumulativeMiles(route)
   // Geometry is thinned, so rescale its length to the route distance before locating the mile.
   const target = (mile / route.distance_mi) * cum[cum.length - 1]
   return [interpolate(cum, geom.map((p) => p[0]), target), interpolate(cum, geom.map((p) => p[1]), target)]

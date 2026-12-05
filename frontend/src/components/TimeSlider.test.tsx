@@ -28,15 +28,18 @@ it('shows the forecast time and reports slider and heatmap changes', () => {
 
 it('advances while playing, wraps at hour 48, and stops when paused', () => {
   vi.useFakeTimers()
-  const onChange = vi.fn()
+  let hour = 47
+  // The slider passes a functional updater so ticks never use a stale hour.
+  const onChange = vi.fn((update: number | ((h: number) => number)) => {
+    hour = typeof update === 'function' ? update(hour) : update
+  })
   const props = { start, maxHour: 48, onChange, onToggleHeatmap: vi.fn(), showHeatmap: true }
-  const { rerender } = render(<TimeSlider {...props} hour={47} />)
+  render(<TimeSlider {...props} hour={hour} />)
   fireEvent.click(screen.getByRole('button', { name: 'Play' }))
   act(() => vi.advanceTimersByTime(250))
-  expect(onChange).toHaveBeenCalledExactlyOnceWith(48)
-  rerender(<TimeSlider {...props} hour={48} />)
+  expect(hour).toBe(48)
   act(() => vi.advanceTimersByTime(250))
-  expect(onChange).toHaveBeenLastCalledWith(0)
+  expect(hour).toBe(0)
   fireEvent.click(screen.getByRole('button', { name: 'Pause' }))
   act(() => vi.advanceTimersByTime(1000))
   expect(onChange).toHaveBeenCalledTimes(2)

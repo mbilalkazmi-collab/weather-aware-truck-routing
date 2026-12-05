@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { HEAT_STOPS, formatTime } from '../risk'
 
 const PLAY_MS_PER_HOUR = 250
@@ -7,7 +7,7 @@ interface Props {
   start: string // ISO time of hour 0
   maxHour: number
   hour: number
-  onChange: (hour: number) => void
+  onChange: Dispatch<SetStateAction<number>>
   showHeatmap: boolean
   onToggleHeatmap: (show: boolean) => void
 }
@@ -17,9 +17,9 @@ export default function TimeSlider({ start, maxHour, hour, onChange, showHeatmap
 
   useEffect(() => {
     if (!playing) return
-    const id = window.setInterval(() => onChange(hour >= maxHour ? 0 : hour + 1), PLAY_MS_PER_HOUR)
+    const id = window.setInterval(() => onChange((h) => (h >= maxHour ? 0 : h + 1)), PLAY_MS_PER_HOUR)
     return () => window.clearInterval(id)
-  }, [playing, hour, maxHour, onChange])
+  }, [playing, maxHour, onChange])
 
   const at = new Date(new Date(start).getTime() + hour * 3600_000).toISOString()
   const gradient = `linear-gradient(to right, ${HEAT_STOPS.map(([v, c]) => `${c} ${(v / 4) * 100}%`).join(', ')})`

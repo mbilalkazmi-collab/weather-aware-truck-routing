@@ -81,10 +81,14 @@ def find_routes(origin: clients.Place, dest: clients.Place) -> list[geo.Path]:
         via = _detour_via(origin, dest, offset)
         try:
             detours = clients.osrm_routes([ends[0], via, ends[1]])
+        except clients.RateLimited:
+            break  # don't keep hammering a throttled router
         except clients.UpstreamError:
             continue  # optional extra route; keep what we already have
         for raw in detours:
             coords, secs = geo.remove_loops(geo.decode_polyline(raw.polyline6), raw.segment_seconds)
+            if len(coords) < 2:
+                continue
             cand = geo.build_path(coords, secs, TRUCK_MAX_SPEED_MPH)
             if cand.length_m > MAX_DETOUR_RATIO * paths[0].length_m:
                 continue

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import type { PlanRequest } from '../types'
 
 const INTERVALS = [10, 25, 50] as const
@@ -23,6 +23,7 @@ export default function TripForm({ loading, hasPlan, onSubmit }: Props) {
   const [departure, setDeparture] = useState(defaultDeparture)
   const [load, setLoad] = useState('42000')
   const [interval, setIntervalMi] = useState<PlanRequest['interval_mi']>(25)
+  const formRef = useRef<HTMLFormElement>(null)
 
   const build = (intervalMi = interval): PlanRequest => ({
     origin: origin.trim(),
@@ -38,7 +39,7 @@ export default function TripForm({ loading, hasPlan, onSubmit }: Props) {
   }
 
   return (
-    <form className="trip-form" onSubmit={submit} aria-label="Trip details">
+    <form ref={formRef} className="trip-form" onSubmit={submit} aria-label="Trip details">
       <label>
         Origin
         <input value={origin} onChange={(e) => setOrigin(e.target.value)} required placeholder="City, state or address" />
@@ -54,7 +55,7 @@ export default function TripForm({ loading, hasPlan, onSubmit }: Props) {
         </label>
         <label>
           Load (lb)
-          <input type="number" min={0} max={200000} step={500} value={load} onChange={(e) => setLoad(e.target.value)} required />
+          <input type="number" min={0} max={200000} step={1} value={load} onChange={(e) => setLoad(e.target.value)} required />
         </label>
       </div>
       <fieldset className="interval">
@@ -66,9 +67,10 @@ export default function TripForm({ loading, hasPlan, onSubmit }: Props) {
               type="button"
               aria-pressed={interval === mi}
               onClick={() => {
+                if (mi === interval) return
                 setIntervalMi(mi)
-                if (hasPlan) onSubmit(build(mi)) // re-sample the current trip
-
+                // Re-sample the current trip, but only if the form is still valid.
+                if (hasPlan && formRef.current?.reportValidity()) onSubmit(build(mi))
               }}
               disabled={loading}
             >

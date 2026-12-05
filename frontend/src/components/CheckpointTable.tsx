@@ -1,4 +1,4 @@
-import { RISK_COLORS, RISK_LABELS, formatTime, routeName } from '../risk'
+import { RISK_COLORS, RISK_LABELS, RISK_TEXT, formatTime, routeName } from '../risk'
 import type { Route } from '../types'
 
 export default function CheckpointTable({ route, intervalMi }: { route: Route; intervalMi: number }) {
@@ -20,12 +20,12 @@ export default function CheckpointTable({ route, intervalMi }: { route: Route; i
             </tr>
           </thead>
           <tbody>
-            {route.checkpoints.map((c) => (
-              <tr key={c.mile} title={c.reasons.join('; ')}>
+            {route.checkpoints.map((c, i) => (
+              <tr key={i} title={c.reasons.join('; ')}>
                 <td>{c.mile.toFixed(0)}</td>
                 <td>{formatTime(c.eta)}</td>
                 <td>
-                  <span className="pill" style={{ background: RISK_COLORS[c.risk] }}>
+                  <span className="pill" style={{ background: RISK_COLORS[c.risk], color: RISK_TEXT[c.risk] }}>
                     {RISK_LABELS[c.risk]}
                   </span>
                 </td>
