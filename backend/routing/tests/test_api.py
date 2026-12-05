@@ -45,7 +45,9 @@ def calm_forecast(points, start, hours, windy_lat_above=None):
     return out
 
 
-class PlanEndpointTest(SimpleTestCase):
+class PlanApiBase(SimpleTestCase):
+    """Mocks geocoding, OSRM (fastest route bows north into wind) and Open-Meteo."""
+
     def setUp(self):
         cache.clear()
         self.client = APIClient()
@@ -72,6 +74,8 @@ class PlanEndpointTest(SimpleTestCase):
             return [raw_route(0.6, 50), raw_route(-0.3, 70)]
         return [raw_route(-0.6, 80)]
 
+
+class PlanEndpointTest(PlanApiBase):
     def test_three_routes_and_recommendation_avoids_wind(self):
         resp = self.client.post("/api/plan/", self.body, format="json")
         self.assertEqual(resp.status_code, 200, resp.content)
@@ -188,3 +192,85 @@ class OsrmClientTest(SimpleTestCase):
             clients.osrm_routes([(0, 0), (1, 1)])
             clients.osrm_routes([(0, 0), (1, 1)])
         self.assertEqual(get.call_count, 1)
+
+
+class ReviewRegressionTest(PlanApiBase):
+    """Edge cases raised in code review."""
+
+    def test_departure_beyond_forecast_range(self):
+        body = {**self.body, "departure": (timezone.now() + timedelta(days=8)).isoformat()}
+        self.assertEqual(self.client.post("/api/plan/", body, format="json").status_code, 400)
+
+    def test_non_utc_departure_offset_is_respected(self):
+        dep = (timezone.now() + timedelta(hours=2)).astimezone(timezone.get_fixed_timezone(-300))
+        data = self.client.post("/api/plan/", {**self.body, "departure": dep.isoformat()}, format="json").json()
+        self.assertEqual(data["routes"][0]["checkpoints"][0]["eta"], dep.astimezone(timezone.UTC).isoformat())
+
+    def test_weather_is_read_at_each_checkpoint_eta(self):
+        def storm_later(points, start, hours):
+            # Calm for the first hour after `start`, 60 mph afterwards.
+            n = hours + 1
+            wind = [5.0] + [60.0] * (n - 1)
+            return [clients.HourlyWeather(start, wind, wind, [0.0] * n, [0.0] * n) for _ in points]
+
+        with mock.patch.object(clients, "forecast", side_effect=storm_later):
+            data = self.client.post("/api/plan/", {**self.body, "departure": self._on_the_hour()}, format="json").json()
+        cps = data["routes"][0]["checkpoints"]
+        self.assertEqual(cps[0]["risk"], "LOW")  # ETA = departure, forecast hour 0
+        self.assertEqual(cps[-1]["risk"], "NO_TRAVEL")  # hours later, inside the storm
+
+    def test_same_place_is_422(self):
+        with mock.patch.object(clients, "osrm_routes", return_value=[clients.RawRoute(encode([(-100, 40), (-100, 40.001)]), [5])]):
+            self.assertEqual(self.client.post("/api/plan/", self.body, format="json").status_code, 422)
+
+    def test_failed_detour_keeps_existing_routes(self):
+        def flaky(waypoints, alternatives=0):
+            if len(waypoints) == 3:
+                raise clients.UpstreamError("via point unroutable")
+            return [raw_route(0.6, 50)]
+
+        with mock.patch.object(clients, "osrm_routes", side_effect=flaky):
+            resp = self.client.post("/api/plan/", self.body, format="json")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(resp.json()["routes"]), 1)
+
+    @staticmethod
+    def _on_the_hour():
+        return (timezone.now() + timedelta(hours=1)).replace(minute=0, second=0, microsecond=0).isoformat()
+
+
+class DetourDedupTest(SimpleTestCase):
+    def test_duplicate_and_overlong_detours_are_rejected(self):
+        def osrm(waypoints, alternatives=0):
+            if len(waypoints) == 2:
+                return [raw_route(0.3)]
+            return [raw_route(0.3), raw_route(5.0)]  # same corridor; and far too long
+
+        with mock.patch.object(clients, "osrm_routes", side_effect=osrm):
+            from routing.planner import find_routes
+
+            self.assertEqual(len(find_routes(ORIGIN, DEST)), 1)
+
+
+class UpstreamParsingTest(SimpleTestCase):
+    def setUp(self):
+        cache.clear()
+
+    def test_non_json_body_raises_upstream_error(self):
+        resp = mock.Mock(status_code=403, ok=False, json=mock.Mock(side_effect=ValueError("html")))
+        with mock.patch("routing.clients.requests.get", return_value=resp), mock.patch.object(clients._nominatim_throttle, "wait"):
+            with self.assertRaises(clients.UpstreamError):
+                clients.geocode("x")
+
+    def test_nominatim_error_object_raises_upstream_error(self):
+        resp = mock.Mock(status_code=400, ok=False, json=mock.Mock(return_value={"error": "bad"}))
+        with mock.patch("routing.clients.requests.get", return_value=resp), mock.patch.object(clients._nominatim_throttle, "wait"):
+            with self.assertRaises(clients.UpstreamError):
+                clients.geocode("x")
+
+    def test_truncated_forecast_raises(self):
+        hourly = {v: [0] for v in clients.HOURLY_VARS}
+        resp = mock.Mock(status_code=200, ok=True, json=mock.Mock(return_value={"hourly": hourly}))
+        with mock.patch("routing.clients.requests.get", return_value=resp):
+            with self.assertRaises(clients.UpstreamError):
+                clients.forecast([(-100, 40)], timezone.now(), 5)

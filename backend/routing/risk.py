@@ -18,10 +18,6 @@ class Risk(IntEnum):
     SEVERE = 3
     NO_TRAVEL = 4
 
-    @property
-    def label(self) -> str:
-        return self.name.replace("_", " ").title()
-
 
 def classify_wind(mph: float) -> Risk:
     if mph >= 55:
@@ -84,7 +80,7 @@ def assess(wind_mph: float, rain_in_hr: float, snow_in_hr: float, load_lb: float
         (classify_snow(snow_in_hr), f"Snow {snow_in_hr:.2f} in/hr"),
     ]
     load_risk = apply_load_rules(wind_mph, load_lb)
-    if load_risk is not None:
+    if load_risk is not None and wind_mph < 55:  # at >= 55 mph the wind alone is No Travel
         parts.append((load_risk, f"Wind {wind_mph:.0f} mph with {load_lb:,.0f} lb load"))
 
     worst = max(level for level, _ in parts)
@@ -99,16 +95,18 @@ def continuous_index(wind_mph: float, rain_in_hr: float, snow_in_hr: float) -> f
     the colour scale lines up with the checkpoint colours while still showing
     weather building up inside the Low band.
     """
-    def scale(value: float, edges: tuple[float, float, float, float]) -> float:
+    def scale(value: float, edges: tuple[float, float, float, float], severe_inclusive: bool) -> float:
         points = (0.0, *edges)
         for level in range(4):
             lo, hi = points[level], points[level + 1]
             if value < hi:
                 return level + (value - lo) / (hi - lo)
+        if severe_inclusive and value == edges[-1]:
+            return 3.999  # rain 1.00 / snow 3.0 are still Severe
         return 4.0
 
     return max(
-        scale(wind_mph, (25, 35, 45, 55)),
-        scale(rain_in_hr, (0.10, 0.25, 0.50, 1.00)),
-        scale(snow_in_hr, (0.5, 1.0, 2.0, 3.0)),
+        scale(wind_mph, (25, 35, 45, 55), severe_inclusive=False),
+        scale(rain_in_hr, (0.10, 0.25, 0.50, 1.00), severe_inclusive=True),
+        scale(snow_in_hr, (0.5, 1.0, 2.0, 3.0), severe_inclusive=True),
     )

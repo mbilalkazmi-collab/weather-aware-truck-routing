@@ -1,8 +1,13 @@
 """Route summaries and the lexicographic recommendation (pure functions, no I/O)."""
 
+import math
 from dataclasses import dataclass
 
 from .risk import Risk
+
+
+def _ceil_tenth(miles: float) -> float:
+    return math.ceil(miles * 10 - 1e-6) / 10
 
 
 @dataclass(frozen=True)
@@ -14,13 +19,13 @@ class RouteSummary:
 
     @property
     def sort_key(self) -> tuple:
-        # Miles are rounded to 0.1 mi and the average to 0.01 so float noise
-        # cannot decide a tie that the next criterion should break.
+        # Miles round *up* to 0.1 mi (any exposure counts) and the average to
+        # 0.01, so float noise cannot decide a tie the next criterion should break.
         m = self.miles_by_risk
         return (
-            round(m[Risk.NO_TRAVEL], 1),  # No Travel ranks worse than Severe (DECISIONS.md)
-            round(m[Risk.SEVERE], 1),
-            round(m[Risk.HIGH], 1),
+            _ceil_tenth(m[Risk.NO_TRAVEL]),  # No Travel ranks worse than Severe (DECISIONS.md)
+            _ceil_tenth(m[Risk.SEVERE]),
+            _ceil_tenth(m[Risk.HIGH]),
             round(self.avg_risk, 2),
             self.duration_s,
         )
@@ -51,8 +56,9 @@ def explain(best: RouteSummary, runner_up: RouteSummary | None) -> str:
     for name, a, b in zip(CRITERIA, best.sort_key, runner_up.sort_key, strict=True):
         if a != b:
             if name == "travel time":
-                diff = (b - a) / 60
-                return f"Risk is tied with the next option; this route is {diff:.0f} min faster."
+                diff_min = (b - a) / 60
+                faster = f"{diff_min:.0f} min" if diff_min >= 1 else "under a minute"
+                return f"Risk is tied with the next option; this route is {faster} faster."
             if name == "average risk":
                 return f"Same Severe/High mileage as the next option, but lower average risk ({a:.2f} vs {b:.2f})."
             return f"Fewest {name}: {a:.1f} mi vs {b:.1f} mi on the next option."

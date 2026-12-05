@@ -46,9 +46,20 @@ class RankTest(SimpleTestCase):
         self.assertEqual(order(a, b), [1, 0])
 
     def test_float_noise_does_not_decide(self):
-        a = summarize(0, [(H, 10.0001), (L, 90)], 3600)
+        a = summarize(0, [(H, 10.0 + 1e-9), (L, 90)], 3600)
         b = summarize(1, [(H, 10.0), (L, 90)], 7200)
         self.assertEqual(order(a, b), [0, 1])
+
+    def test_tiny_no_travel_tail_still_ranks_worse(self):
+        # A 0.03 mi No Travel stretch at the destination must not round away.
+        a = summarize(0, [(L, 100), (N, 0.03)], 3600)
+        b = summarize(1, [(L, 120)], 7200)
+        self.assertEqual(order(a, b), [1, 0])
+
+    def test_no_travel_tie_falls_through_to_severe(self):
+        a = summarize(0, [(N, 5), (S, 10), (L, 85)], 3600)
+        b = summarize(1, [(N, 5), (S, 2), (L, 93)], 7200)
+        self.assertEqual(order(a, b), [1, 0])
 
     def test_stable_for_identical_routes(self):
         a = summarize(0, [(L, 100)], 3600)
@@ -66,6 +77,19 @@ class ExplainTest(SimpleTestCase):
         best = summarize(1, [(L, 100)], 3600)
         other = summarize(0, [(L, 100)], 5400)
         self.assertIn("30 min faster", explain(best, other))
+
+    def test_sub_minute_difference(self):
+        best = summarize(1, [(L, 100)], 3600)
+        other = summarize(0, [(L, 100)], 3620)
+        self.assertIn("under a minute faster", explain(best, other))
+
+    def test_no_travel_and_average_messages(self):
+        clean = summarize(1, [(L, 100)], 3600)
+        blocked = summarize(0, [(N, 3), (L, 97)], 3600)
+        self.assertIn("Fewest No Travel miles: 0.0 mi vs 3.0 mi", explain(clean, blocked))
+        calmer = summarize(2, [(M, 10), (L, 90)], 3600)
+        windier = summarize(3, [(M, 50), (L, 50)], 3600)
+        self.assertIn("lower average risk (0.10 vs 0.50)", explain(calmer, windier))
 
     def test_single_route(self):
         self.assertEqual(explain(summarize(0, [(L, 1)], 60), None), "Only one route was found.")

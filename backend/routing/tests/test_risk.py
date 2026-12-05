@@ -52,6 +52,7 @@ class LoadRulesTest(SimpleTestCase):
             (35, 40_001, Risk.SEVERE),
             (44.9, 40_001, Risk.SEVERE),
             (34.9, 80_000, None),
+            (45, 40_001, Risk.NO_TRAVEL),        # heavier rule does not downgrade to Severe
         ]
         for wind, load, expected in cases:
             with self.subTest(wind=wind, load=load):
@@ -82,6 +83,9 @@ class AssessTest(SimpleTestCase):
         # Snow already No Travel; the Severe load rule must not reduce it.
         self.assertEqual(assess(40, 0, 3.5, 45_000).risk, Risk.NO_TRAVEL)
 
+    def test_extreme_wind_reason_not_duplicated(self):
+        self.assertEqual(assess(60, 0, 0, 80_000).reasons, ["Wind 60 mph"])
+
     def test_ties_list_every_driver(self):
         result = assess(36, 0.3, 1.5, 0)
         self.assertEqual(result.risk, Risk.HIGH)
@@ -96,6 +100,19 @@ class ContinuousIndexTest(SimpleTestCase):
         self.assertEqual(continuous_index(0, 0.25, 0), 2)
         self.assertEqual(continuous_index(0, 0, 2.0), 3)
         self.assertEqual(continuous_index(60, 0, 0), 4)
+
+    def test_rain_and_snow_severe_top_edge_stays_below_no_travel(self):
+        self.assertLess(continuous_index(0, 1.00, 0), 4)
+        self.assertGreaterEqual(continuous_index(0, 1.00, 0), 3)
+        self.assertEqual(continuous_index(0, 1.01, 0), 4)
+        self.assertLess(continuous_index(0, 0, 3.0), 4)
+        self.assertEqual(continuous_index(0, 0, 3.1), 4)
+
+    def test_floor_matches_discrete_band_for_rain_and_snow(self):
+        for i in range(0, 130):
+            rain, snow = i / 100, i * 3 / 100
+            self.assertEqual(min(int(continuous_index(0, rain, 0)), 4), classify_rain(rain), rain)
+            self.assertEqual(min(int(continuous_index(0, 0, snow)), 4), classify_snow(snow), snow)
 
     def test_floor_matches_discrete_band(self):
         for mph in range(0, 70):

@@ -14,7 +14,7 @@ Each entry: the choice, then a one-line reason. The applicant was unavailable du
 ## Recommendation
 - **Sort key: (No Travel miles, Severe miles, High miles, average risk, travel time)**, lexicographic, lower is better. Reason: brief's order, with No Travel prepended so any No Travel mile ranks worse than any number of Severe miles (brief requires No Travel to rank worse than Severe).
 - **Average risk is distance-weighted** over the 0–4 scores (Low=0 … No Travel=4). Reason: checkpoint counts differ by route length; miles are the unit of the other criteria.
-- **Miles are rounded to 0.1 mi and average risk to 0.01 before comparing.** Reason: float noise must not override the next criterion (e.g. 0.0001 High-mile difference vs a 2 h faster route).
+- **Miles are rounded *up* to 0.1 mi (with 1e-6 tolerance) and average risk to 0.01 before comparing.** Reason: float noise must not override the next criterion, yet any real exposure (even a 0.03 mi No Travel tail) still counts — rounding to nearest would hide it (reviewer finding).
 - **A route with No Travel miles can still be "recommended" if every route has them**; the UI then shows a "do not travel" warning. Reason: the user still needs to see the least-bad option.
 
 ## Checkpoints & ETAs
@@ -41,3 +41,18 @@ Each entry: the choice, then a one-line reason. The applicant was unavailable du
 ## Stack
 - **Stateless backend (no database), Django LocMem cache.** Reason: nothing to persist; one fewer service to host.
 - **Single deploy unit: Django + WhiteNoise serve the built React app.** Reason: one free-tier service, same origin (no CORS).
+
+## Review log
+Reviewer: Antigravity `gemini-4-neon` (thought level high). Findings and handling:
+
+### Backend milestone (commit 105f79f)
+1. No Travel tail < 0.05 mi rounded away in ranking — **fixed** (round up; test `test_tiny_no_travel_tail_still_ranks_worse`).
+2. Heatmap index returned 4 at rain 1.00 / snow 3.0 — **fixed** (inclusive Severe top edge; boundary tests).
+3. Non-JSON / Nominatim error bodies caused 500s — **fixed** (`UpstreamError` → 502; tests).
+4. Same origin/destination crashed — **fixed** (422 "less than a mile apart"; test).
+5. Truncated Open-Meteo series could index out of range — **fixed** (length check; test).
+6. A failing detour request aborted the whole plan — **fixed** (detours are best-effort; `NoSegment` → no route; test).
+7. "0 min faster" wording — **fixed** ("under a minute").
+8. Overlap test missed long straight segments — **fixed** (resample every 0.5/2 km).
+9. Dead code / duplicate ≥ 55 mph reason — **fixed**; *rejected* inlining `Path._interpolate`: one private helper keeps `at_distance` readable.
+10. Missing tests — **added** (time-varying forecast at ETA, non-UTC offsets, > 7 days, index edges, load-rule precedence, detour dedup).

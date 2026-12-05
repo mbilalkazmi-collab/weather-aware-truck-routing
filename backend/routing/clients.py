@@ -6,7 +6,6 @@ throttled to their published limit of one request per second per process.
 
 import hashlib
 import json
-import logging
 import threading
 import time
 from dataclasses import dataclass
@@ -16,7 +15,6 @@ import requests
 from django.conf import settings
 from django.core.cache import cache
 
-log = logging.getLogger(__name__)
 TIMEOUT_S = 20
 
 
@@ -55,7 +53,10 @@ def _get_json(url: str, params: dict, ttl_s: int, throttle: _Throttle | None = N
         raise UpstreamError(f"{url}: {exc}") from exc
     if resp.status_code >= 500 or resp.status_code == 429:
         raise UpstreamError(f"{url}: HTTP {resp.status_code}")
-    data = resp.json()
+    try:
+        data = resp.json()
+    except ValueError as exc:
+        raise UpstreamError(f"{url}: HTTP {resp.status_code}, non-JSON body") from exc
     if resp.ok:
         cache.set(key, data, ttl_s)
     return data
@@ -78,6 +79,8 @@ def geocode(query: str) -> Place | None:
         ttl_s=7 * 24 * 3600,
         throttle=_nominatim_throttle,
     )
+    if not isinstance(data, list):
+        raise UpstreamError(f"Nominatim: {data}")
     if not data:
         return None
     hit = data[0]
@@ -107,7 +110,7 @@ def osrm_routes(waypoints: list[tuple[float, float]], alternatives: int = 0) -> 
         ttl_s=24 * 3600,
         throttle=_osrm_throttle,
     )
-    if data.get("code") == "NoRoute":
+    if data.get("code") in ("NoRoute", "NoSegment"):
         return []
     if data.get("code") != "Ok":
         raise UpstreamError(f"OSRM: {data.get('code')} {data.get('message', '')}")
@@ -166,6 +169,8 @@ def forecast(points: list[tuple[float, float]], start: datetime, hours: int) -> 
             raise UpstreamError("Open-Meteo returned the wrong number of locations")
         for item in items:
             h = item["hourly"]
+            if any(len(h[var]) < hours + 1 for var in HOURLY_VARS):
+                raise UpstreamError("Open-Meteo returned a truncated forecast")
             zero = lambda xs: [x or 0.0 for x in xs]  # noqa: E731  (nulls at the forecast edge)
             out.append(
                 HourlyWeather(

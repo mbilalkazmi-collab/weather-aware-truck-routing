@@ -37,10 +37,16 @@ class TripRequest:
 
 # --- Routes ------------------------------------------------------------------
 
+def _resample(path: geo.Path, step_m: float) -> list[tuple[float, float]]:
+    """Points every step_m along the path (densifies long straight segments)."""
+    n = max(2, int(path.length_m // step_m) + 1)
+    return [path.at_distance(i * path.length_m / (n - 1))[0] for i in range(n)]
+
+
 def _overlap(a: geo.Path, b: geo.Path) -> float:
-    """Share of a's (thinned) vertices lying within ~1 km of b's vertices."""
-    b_cells = {(round(lon * 100), round(lat * 100)) for lon, lat in geo.thin(b.coords, 500)}
-    pts = geo.thin(a.coords, 2000)
+    """Share of points along a lying within ~1 km of b."""
+    b_cells = {(round(lon * 100), round(lat * 100)) for lon, lat in _resample(b, 500)}
+    pts = _resample(a, 2000)
 
     def near(lon: float, lat: float) -> bool:
         cx, cy = round(lon * 100), round(lat * 100)
@@ -64,12 +70,18 @@ def find_routes(origin: clients.Place, dest: clients.Place) -> list[geo.Path]:
     paths = [to_path(r) for r in clients.osrm_routes(ends, alternatives=ROUTE_COUNT)]
     if not paths:
         raise PlanError("No drivable route found between these places.")
+    if paths[0].length_m < geo.METERS_PER_MILE:
+        raise PlanError("Origin and destination are less than a mile apart.")
 
     for offset in DETOUR_OFFSETS:
         if len(paths) >= ROUTE_COUNT:
             break
         via = _detour_via(origin, dest, offset)
-        for raw in clients.osrm_routes([ends[0], via, ends[1]]):
+        try:
+            detours = clients.osrm_routes([ends[0], via, ends[1]])
+        except clients.UpstreamError:
+            continue  # optional extra route; keep what we already have
+        for raw in detours:
             cand = to_path(raw)
             if cand.length_m > MAX_DETOUR_RATIO * paths[0].length_m:
                 continue
@@ -157,7 +169,7 @@ def plan_trip(req: TripRequest) -> dict:
                 "arrival": (req.departure + timedelta(seconds=path.duration_s)).isoformat(),
                 "geometry": [[round(x, 5), round(y, 5)] for x, y in geo.thin(path.coords, 300)],
                 "checkpoints": checkpoints,
-                "miles_by_risk": {lvl.name: round(mi, 1) for lvl, mi in summary.miles_by_risk.items()},
+                "miles_by_risk": {lvl.name: round(mi, 2) for lvl, mi in summary.miles_by_risk.items()},
                 "avg_risk": round(summary.avg_risk, 3),
                 "max_risk": max(seg[0] for seg in segments).name,
             }
