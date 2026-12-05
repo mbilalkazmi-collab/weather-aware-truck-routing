@@ -72,7 +72,8 @@ it('shows the warning when the recommendation still crosses No Travel conditions
 })
 
 it('shows checkpoint ETA, risk, weather units, and the risk reason', () => {
-  render(<CheckpointTable route={route} intervalMi={25} />)
+  const onFocus = vi.fn()
+  render(<CheckpointTable route={route} intervalMi={25} onFocus={onFocus} />)
   expect(screen.getByRole('heading')).toHaveTextContent('Route A checkpoints every 25 mi · 1 total')
   const table = screen.getByRole('table')
   expect(within(table).getByRole('columnheader', { name: 'ETA' })).toBeVisible()
@@ -81,4 +82,6 @@ it('shows checkpoint ETA, risk, weather units, and the risk reason', () => {
   expect(within(checkpoint).getAllByRole('cell').map((cell) => cell.textContent)).toEqual([
     '50', formatTime(arrival), 'High', '38 mph', '0.12″', '0.40″',
   ])
+  fireEvent.click(checkpoint)
+  expect(onFocus).toHaveBeenCalledExactlyOnceWith(0)
 })

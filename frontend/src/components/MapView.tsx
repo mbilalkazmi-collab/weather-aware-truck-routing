@@ -24,6 +24,7 @@ const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] }
 interface Props {
   plan: Plan | null
   selectedId: number
+  focusIndex: number | null // checkpoint of the selected route to open a popup for
   hour: number
   showHeatmap: boolean
   onSelect: (routeId: number) => void
@@ -89,7 +90,7 @@ function popupHtml(plan: Plan, routeId: number, index: number): string {
     </div>`
 }
 
-export default function MapView({ plan, selectedId, hour, showHeatmap, onSelect }: Props) {
+export default function MapView({ plan, selectedId, focusIndex, hour, showHeatmap, onSelect }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
   const truckRef = useRef<Marker | null>(null)
@@ -226,6 +227,19 @@ export default function MapView({ plan, selectedId, hour, showHeatmap, onSelect 
     map.setLayoutProperty('routes', 'line-sort-key', ['case', isSel, 1, 0])
     map.setLayoutProperty('routes-casing', 'line-sort-key', ['case', isSel, 1, 0])
   }, [selectedId, ready])
+
+  // Checkpoint picked in the table: centre on it and open its popup.
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !ready || !plan || focusIndex === null) return
+    const c = plan.routes[selectedId].checkpoints[focusIndex]
+    popupRef.current?.remove()
+    popupRef.current = new Popup({ maxWidth: '280px' })
+      .setLngLat([c.lon, c.lat])
+      .setHTML(popupHtml(plan, selectedId, focusIndex))
+      .addTo(map)
+    map.easeTo({ center: [c.lon, c.lat], duration: 600 })
+  }, [focusIndex, plan, selectedId, ready])
 
   // Slider: swap the heatmap colour expression (no data upload) and move the truck.
   useEffect(() => {

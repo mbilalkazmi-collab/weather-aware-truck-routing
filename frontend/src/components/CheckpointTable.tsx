@@ -1,7 +1,13 @@
 import { RISK_COLORS, RISK_LABELS, RISK_TEXT, formatTime, routeName } from '../risk'
 import type { Route } from '../types'
 
-export default function CheckpointTable({ route, intervalMi }: { route: Route; intervalMi: number }) {
+interface Props {
+  route: Route
+  intervalMi: number
+  onFocus: (index: number) => void // show this checkpoint on the map
+}
+
+export default function CheckpointTable({ route, intervalMi, onFocus }: Props) {
   return (
     <section className="checkpoints" aria-label="Checkpoints">
       <h2>
@@ -21,7 +27,7 @@ export default function CheckpointTable({ route, intervalMi }: { route: Route; i
           </thead>
           <tbody>
             {route.checkpoints.map((c, i) => (
-              <tr key={i} title={c.reasons.join('; ')}>
+              <tr key={i} title={c.reasons.join('; ') || 'Show on map'} onClick={() => onFocus(i)}>
                 <td>{c.mile.toFixed(0)}</td>
                 <td>{formatTime(c.eta)}</td>
                 <td>

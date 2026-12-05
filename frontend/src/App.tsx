@@ -13,6 +13,7 @@ export default function App() {
   const [planVersion, setPlanVersion] = useState(0) // remounts the slider (stops Play) on each new plan
   const [selectedId, setSelectedId] = useState(0)
   const [hour, setHour] = useState(0)
+  const [focusIndex, setFocusIndex] = useState<number | null>(null) // checkpoint row clicked in the table
   const [showHeatmap, setShowHeatmap] = useState(true)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -30,6 +31,7 @@ export default function App() {
       setPlan(result)
       setPlanVersion((v) => v + 1)
       setSelectedId(result.recommended_route_id)
+      setFocusIndex(null)
       setHour(0)
     } catch (e) {
       if (!ctrl.signal.aborted) setError((e as Error).message)
@@ -57,13 +59,23 @@ export default function App() {
           </p>
         )}
         {plan && <RouteList plan={plan} selectedId={selectedId} onSelect={setSelectedId} />}
-        {plan && selected && <CheckpointTable route={selected} intervalMi={plan.interval_mi} />}
+        {plan && selected && <CheckpointTable route={selected} intervalMi={plan.interval_mi} onFocus={setFocusIndex} />}
         <footer>
           Routing © OSRM / OpenStreetMap · Geocoding Nominatim · Weather Open-Meteo
         </footer>
       </aside>
       <main className="map-pane">
-        <MapView plan={plan} selectedId={selectedId} hour={hour} showHeatmap={showHeatmap} onSelect={setSelectedId} />
+        <MapView
+          plan={plan}
+          selectedId={selectedId}
+          focusIndex={focusIndex}
+          hour={hour}
+          showHeatmap={showHeatmap}
+          onSelect={(id) => {
+            setSelectedId(id)
+            setFocusIndex(null)
+          }}
+        />
         <div className="map-legend" aria-label="Risk levels">
           {RISK_LEVELS.map((l) => (
             <span key={l}>
